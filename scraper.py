@@ -11,36 +11,34 @@ BASE_LOCAL = "http://localhost:8000/Bingo-Nooords-Brawlers-Season-1/pages/object
 def html_string(element):
     return "".join(str(c) for c in element.contents)
 
-def parse_list(ul_or_ol):
+def parse_list(ul_or_ol, level=0):
     items = []
+
     for li in ul_or_ol.find_all("li", recursive=False):
         text_parts = []
-        children = []
+        nested_children = []
 
+        # Process all direct children of the <li>
         for elem in li.contents:
             if getattr(elem, "name", None) in ("ul", "ol"):
-                # Found a nested list → recurse
-                nested = parse_list(elem)
-                if text_parts:
-                    # There was text before the nested list
-                    items.append({
-                        "text": "".join(text_parts).strip(),
-                        "children": nested
-                    })
-                    text_parts = []
-                else:
-                    # Purely nested list (no text before)
-                    items.append({"children": nested})
+                # Found a nested list → recurse, increase level
+                nested_children = parse_list(elem, level + 1)
             else:
-                # Regular content (keep inline tags intact)
+                # Keep inline markup (like <a>, <b>, <i>)
                 text_parts.append(str(elem))
 
-        # Text-only list item (no nested list)
+        item = {}
         if text_parts:
-            items.append({"text": "".join(text_parts).strip()})
+            item["text"] = "".join(text_parts).strip()
+        if nested_children:
+            item["children"] = nested_children
+        item["level"] = level
+
+        # Add even if only children exist (no direct text)
+        if item:
+            items.append(item)
 
     return items
-
 
 def get_child_content(children):
     types = []
@@ -103,6 +101,7 @@ def scrape_page(rel_url, id):
     print("Fetching:", url)
     resp = requests.get(url)
     resp.raise_for_status()
+    resp.encoding = "utf-8"
     soup = BeautifulSoup(resp.text, "html.parser")
 
     title_el = soup.find(["h1","h2"])
@@ -156,7 +155,7 @@ def scrape_all(relative_urls):
             entry = scrape_page(rel, id)
             results.append(entry)
             id+=1
-            time.sleep(1)
+            # time.sleep(1)
         except Exception as e:
             print("Error on", rel, e)
     # assign IDs (for example, sequential)
@@ -175,5 +174,5 @@ if __name__ == "__main__":
     with open("objective-endpoints.txt") as f:
         lines = f.readlines()
 
-        all_data = scrape_all(["kill/kill_bosses_liurnia.html"])
+        all_data = scrape_all(lines)
         save_as_json(all_data)
