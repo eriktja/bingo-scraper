@@ -6,14 +6,41 @@ import os
 from urllib.parse import urljoin
 
 BASE = "https://larslerdalen.github.io/Bingo-Nooords-Brawlers-Season-1/pages/objectives/"
+BASE_LOCAL = "http://localhost:8000/Bingo-Nooords-Brawlers-Season-1/pages/objectives/"
 
-# list all relative URLs you want to scrape
-RELATIVE_URLS = [
-    "aquire/aquire_both_scarseals.html",
-    "aquire/aquire_cracked_pots.html",
-    # ... (all others) ...
-    "other/use_aow_lightning_ram.html",
-]
+def html_string(element):
+    return "".join(str(c) for c in element.contents)
+
+def parse_list(ul_or_ol):
+    items = []
+    for li in ul_or_ol.find_all("li", recursive=False):
+        text_parts = []
+        children = []
+
+        for elem in li.contents:
+            if getattr(elem, "name", None) in ("ul", "ol"):
+                # Found a nested list → recurse
+                nested = parse_list(elem)
+                if text_parts:
+                    # There was text before the nested list
+                    items.append({
+                        "text": "".join(text_parts).strip(),
+                        "children": nested
+                    })
+                    text_parts = []
+                else:
+                    # Purely nested list (no text before)
+                    items.append({"children": nested})
+            else:
+                # Regular content (keep inline tags intact)
+                text_parts.append(str(elem))
+
+        # Text-only list item (no nested list)
+        if text_parts:
+            items.append({"text": "".join(text_parts).strip()})
+
+    return items
+
 
 def get_child_content(children):
     types = []
@@ -28,11 +55,14 @@ def get_child_content(children):
             contents.append(child.get_text(strip=True))
         elif tag == "p":
             types.append("paragraph")
-            contents.append(child.get_text(strip=True))
-        elif tag == "ul" or tag == "ol":
+            contents.append(html_string(child))
+        elif tag in ("ul", "ol"):
             types.append("list")
-            items = [li.get_text(strip=True) for li in child.find_all("li")]
-            contents.append(items)
+            parsed_list = parse_list(child)
+            contents.append(parsed_list)
+            # types.append("list")
+            # items = [li.get_text(strip=True) for li in child.find_all("li")]
+            # contents.append(items)
         elif tag == "img":
             types.append("image")
             src = child.get("src")
@@ -69,7 +99,7 @@ def get_child_content(children):
     
 
 def scrape_page(rel_url, id):
-    url = urljoin(BASE, rel_url)
+    url = urljoin(BASE_LOCAL, rel_url)
     print("Fetching:", url)
     resp = requests.get(url)
     resp.raise_for_status()
@@ -134,14 +164,16 @@ def scrape_all(relative_urls):
         ent["id"] = idx
     return results
 
+
 def save_as_json(data, filename="bingo_objectives2.json"):
     with open(filename, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
     print("Saved to", filename)
 
+
 if __name__ == "__main__":
     with open("objective-endpoints.txt") as f:
         lines = f.readlines()
 
-        all_data = scrape_all(["kill/kill_death_bird_rite_bird.html"])
+        all_data = scrape_all(["kill/kill_bosses_liurnia.html"])
         save_as_json(all_data)

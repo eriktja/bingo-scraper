@@ -207,4 +207,9 @@ marimo/_lsp/
 __marimo__/
 
 
+bin/
+lib64
+pyvenv.cfg
+
 bingo_objectives*
+bad-sites.txt
