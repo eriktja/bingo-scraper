@@ -5,13 +5,28 @@ from urllib.parse import urljoin
 
 BASE_LOCAL = "http://localhost:8000/Bingo-Nooords-Brawlers-Season-1/pages/objectives/"
 
-
-def has_nested_ul(rel_url):
+def get_soup(rel_url):
     url = urljoin(BASE_LOCAL, rel_url)
     response = requests.get(url)
     response.raise_for_status()
 
-    soup = BeautifulSoup(response.text, "html.parser")
+    return BeautifulSoup(response.text, "html.parser")
+
+def has_orphan_li(rel_url):
+    soup = get_soup(rel_url)
+
+    for il in soup.find_all("li"):
+        parent = il.find_parent(["ul", "ol"])
+        if parent is None:
+            return True
+        
+    return False
+
+
+
+
+def has_nested_ul(rel_url):
+    soup = get_soup(rel_url)
 
     # Find all <ul> elements
     for ul in soup.find_all("ul"):
@@ -26,7 +41,7 @@ def has_nested_ul(rel_url):
 def check_all(pages):
     result = []
     for page in pages:
-        if (has_nested_ul(page)):
+        if (has_orphan_li(page)):
             result.append(page)
 
     return result
